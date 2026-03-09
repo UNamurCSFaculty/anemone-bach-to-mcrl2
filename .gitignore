@@ -1,0 +1,12 @@
+**/_global/streams/
+**/global/streams/
+**/.bloop/
+**/cache/
+**/target/
+**/.metals/
+**/.vscode/
+**/target/
+**/assembly/
+*.class
+*.jar
+!src/Anemone.jar
