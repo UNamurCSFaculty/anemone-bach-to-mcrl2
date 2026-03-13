@@ -648,13 +648,6 @@ class ABSimulExec(var current_agent: AB_AG, var bb: ABBlackboard, var mySetScene
             }
 
          case AB_AST_List_Primitive(lprim) =>
-	         case Nil => {
-		     AB_AST_List_Primitive(lprim) }
-		 case prim :: lprim_rem => {
-		     prim match { 
-		        case AB_AST_Primitive(ab_prim,ab_prim_type) => {
-                           if (test_exec_primitive(ab_prim,ab_prim_type,bb)) {
-			      AB_Exec_AST_List_Primitive(prim,lprim_rem,path)
          { lprim match {
                case Nil => {
             AB_AST_List_Primitive(lprim) }
@@ -680,8 +673,12 @@ class ABSimulExec(var current_agent: AB_AG, var bb: ABBlackboard, var mySetScene
 
          case AB_AST_CHOICE_Agent(ag_i,ag_ii) =>  AB_AST_CHOICE_Agent(ag_first_steps(ag_i,path:::List(1)),ag_first_steps(ag_ii,path:::List(2)))
 
-	 
-         case AB_IF_THEN_Agent(c,ag) =>
+         case AB_AST_GEN_CHOICE_Agent(varsInSets, ag) => {
+            val ag_bc = exec_gen_sum(varsInSets, ag)
+            ag_first_steps(ag_bc, path)
+            }
+            
+      case AB_IF_THEN_Agent(c,ag) =>
 	    { if (ab_eval_cond(c)) { AB_IF_THEN_Agent(c,ag_first_steps(ag,path:::List(1))) }
 	      else { AB_IF_THEN_Agent(c,ag) }
 	    }
