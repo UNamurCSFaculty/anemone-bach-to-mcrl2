@@ -42,6 +42,100 @@ This project bridges that gap by providing an **automated translation from Bach 
 
 ---
 
+## Numeric Domains and Translation of `Int` / `Nat`
+
+A specific issue arises when translating **numeric domains** from Bach to mCRL2.
+
+In Bach, domains may explicitly contain numeric literals, for example:
+```
+set Int = {0,1,2,3,4}.
+```
+
+This declaration defines a **finite domain of integers** that can be used as
+parameters in processes or tuples.
+
+However, in mCRL2, **constructors of algebraic data types cannot be numeric literals**.
+Constructors must be identifiers starting with alphabetic characters.
+
+For this reason, the translator applies the following strategy.
+
+### Named constructors for finite numeric domains
+
+Finite numeric domains are encoded using **named constructors**.
+Bach:
+```
+set Int = {0,1,2,3,4}.
+```
+
+Translation in mCRL2:
+
+```
+sort
+MyInteger = struct zero | one | two | three | four;
+```
+
+This encoding preserves the **cardinality and finiteness** of the original domain.
+
+Each constructor represents one element of the original Bach set.
+
+This ensures that the **state space remains finite**, which is required for
+explicit-state model checking.
+
+### Conversion to built-in integers
+
+When arithmetic comparisons are required, constructors are converted to the built-in `Int` sort:
+```
+map
+toInt: MyInteger -> Int;
+```
+with equations:
+```
+eqn
+toInt(zero) = 0;
+toInt(one) = 1;
+toInt(two) = 2;
+toInt(three) = 3;
+toInt(four) = 4;
+```
+
+Arithmetic operations can then be written as:
+```
+toInt(reqId) == toInt(maxReqId)
+```
+
+This allows the translated model to reuse the **built-in arithmetic operators**
+of mCRL2.
+
+
+## Semantic interpretation
+
+The function `toInt` defines a **semantic correspondence** between:
+
+- the **symbolic domain** used in the translated model
+- the **numeric domain** used in the original Bach program
+
+Formally, `toInt` establishes a mapping:
+```
+MyInteger → Int
+```
+that preserves the interpretation of numeric constants.
+
+This mapping is **total and deterministic**, ensuring that comparisons performed
+in the translated model correspond exactly to those in the original Bach program.
+
+## Rationale
+
+This design choice has several advantages:
+
+- it preserves the **finite nature of the Bach domain**
+- it ensures **compatibility with mCRL2 typing constraints**
+- it enables **arithmetic comparisons when required**
+- it keeps the **state space finite**, which is necessary for model checking
+
+As a result, both the **structure of the domain** and the **numeric interpretation**
+of its elements are preserved in the translation.
+
+
 ## Example of translation
 
 Bach
