@@ -259,6 +259,11 @@ object InteractiveBlackboard extends SimpleSwingApplication {
       val new_inter_agent = new BachToMcrl2Window(mybb, mySetScenes)
    }
 
+   def c_n_proof_translation {
+      nb_agent = nb_agent + 1
+      val new_window = new ProofTranslationWindow()
+   }
+
 
 /* ---------------------------------------------------------------------------------
 
@@ -430,7 +435,8 @@ object InteractiveBlackboard extends SimpleSwingApplication {
        val theCreateInterRuleButton = new Button { text = "New Rule Checker" }
        val theStrutCreateButtonV = new Label { text = "  " }
        val theCreateBachToMcrl2Button = new Button { text = "BachToMcrl2" }
-       
+       val theStrutCreateButtonVI = new Label { text = "  " }
+       val theCreateProofTranslButton = new Button { text = "Proof Translation" }
 
       minimumSize = new java.awt.Dimension(900, 100)
       preferredSize = new java.awt.Dimension(900, 100)
@@ -447,6 +453,8 @@ object InteractiveBlackboard extends SimpleSwingApplication {
       contents += theCreateInterRuleButton
       contents += theStrutCreateButtonV
       contents += theCreateBachToMcrl2Button
+      contents += theStrutCreateButtonVI
+      contents += theCreateProofTranslButton
     }
 
 
@@ -558,7 +566,8 @@ object InteractiveBlackboard extends SimpleSwingApplication {
 	          theCreateAgentButtons.theCreateInterProcButton,
      	       theCreateAgentButtons.theCreateInterMCButton,
 	          theCreateAgentButtons.theCreateInterRuleButton,
-             theCreateAgentButtons.theCreateBachToMcrl2Button)
+             theCreateAgentButtons.theCreateBachToMcrl2Button,
+             theCreateAgentButtons.theCreateProofTranslButton)
 
    reactions += {
      case ButtonClicked(theCurrentStore.theStoreClearButton) => clear_store
@@ -570,8 +579,10 @@ object InteractiveBlackboard extends SimpleSwingApplication {
      case ButtonClicked(theCreateAgentButtons.theCreateAutoAgentButton) => c_n_auto_agent
      case ButtonClicked(theCreateAgentButtons.theCreateInterProcButton) => c_n_proc_agent
      case ButtonClicked(theCreateAgentButtons.theCreateInterMCButton) => c_n_model_checker_agent
-     case ButtonClicked(theCreateAgentButtons.theCreateInterRuleButton) => c_n_rule_agent 
-     case ButtonClicked(theCreateAgentButtons.theCreateBachToMcrl2Button) => c_n_bach_to_mcrl2}     
+     case ButtonClicked(theCreateAgentButtons.theCreateInterRuleButton) => c_n_rule_agent
+     case ButtonClicked(theCreateAgentButtons.theCreateBachToMcrl2Button) => c_n_bach_to_mcrl2
+     case ButtonClicked(theCreateAgentButtons.theCreateProofTranslButton) => c_n_proof_translation
+   }
 
 }
 

@@ -52,6 +52,8 @@ object Styles {
     // Policies
     val titleFont: Font = new Font("Arial", Font.BOLD, 17)
     val defaultFont: Font = new Font("Arial", Font.PLAIN, 13)
+    val defaultBoldFont     = new Font("Segoe UI", Font.BOLD, 13)
+    val monoFont = new Font("Monospaced", Font.PLAIN, 12)
     val secondaryFont: Font = new Font("Arial", Font.ITALIC, 11)
     val warningFont: Font = new Font("Arial", Font.BOLD, 11)
 
