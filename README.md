@@ -163,10 +163,10 @@ Given a Bach temporal property (e.g. `Reach #a=1`, `Next #b=2`, `(#a=1) Until (#
 
 The three Bach operators translate as follows:
 
-| Bach | μ-calculus |
-|------|------------|
-| `Reach φ` | `<true*> BB_φ` |
-| `Next φ` | `<true> BB_φ` |
+| Bach          | μ-calculus                               |
+|---------------|------------------------------------------|
+| `Reach φ`     | `<true*> BB_φ`                           |
+| `Next φ`      | `<true> BB_φ`                            |
 | `φ1 Until φ2` | `mu X. (BB_φ2 \|\| (BB_φ1 && <true> X))` |
 
 Composed predicates (e.g. `#a=1 & #b=2`) generate a single combined guard and a single `BB_` action.
