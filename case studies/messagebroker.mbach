@@ -1,0 +1,107 @@
+set Service = {producer, broker, consumer}.
+    MyInteger = {zero, one, two, three, four}.
+    Int = {0, 1, 2, 3, 4}.
+    Payload = {ok, ko}.
+
+map toInt: MyInteger -> Int.
+    successor: MyInteger -> MyInteger.
+    predecessor: MyInteger -> MyInteger.
+
+eqn toInt(zero) = 0. toInt(one) = 1. toInt(two) = 2. toInt(three) = 3. toInt(four) = 4.
+    successor(zero) = one. successor(one) = two. successor(two) = three. successor(three) = four.
+    predecessor(four) = three. predecessor(three) = two. predecessor(two) = one. predecessor(one) = zero.
+
+proc
+    ProducerAgent(reqId: MyInteger, maxReqId: MyInteger) =
+        sum payload in Payload :
+            tell(request(payload, producer, broker, reqId));
+            (!(toInt(reqId) = toInt(maxReqId))) -> ProducerAgent(successor(reqId), maxReqId).
+
+
+    MessageBrokerAgent(head: MyInteger, tail: MyInteger, retryAttempt: MyInteger, maxretry: MyInteger) =
+        (sum payload in Payload, reqId in MyInteger :
+                ((toInt(head) = toInt(tail)) ->
+                    get(request(payload, producer, broker, reqId));
+                    tell(failure(reqId));
+                    MessageBrokerAgent(head, tail, retryAttempt, maxretry)
+
+                <>
+                    get(request(payload, producer, broker, reqId));
+                    tell(Queue(payload, broker, consumer, reqId, head));
+                    MessageBrokerAgent(successor(head), tail, maxretry, maxretry)
+                )
+            +
+                get(pull_request(consumer, broker));
+                (ask(Queue(payload, broker, consumer, reqId, zero))) ->
+                    tell(request(payload, broker, consumer, reqId));
+                    MessageBrokerAgent(head, tail, retryAttempt, maxretry)
+                <>
+                    MessageBrokerAgent(head, tail, retryAttempt, maxretry)
+
+            +
+                get(ack(consumer, broker, reqId));
+                get(Queue(payload, broker, consumer, reqId, zero));
+                RegressionQueue(zero, head);
+                MessageBrokerAgent(predecessor(head), tail, maxretry, maxretry)
+
+            +
+                (get(nack(consumer, broker, reqId)) + get(pull_request(consumer, broker)));
+                    (toInt(retryAttempt) = toInt(zero)) ->
+                        get(Queue(payload, broker, consumer, reqId, zero));
+                        RegressionQueue(zero, head);
+                        MessageBrokerAgent(predecessor(head), tail, maxretry, maxretry);
+                        tell(failure(reqId))
+                    <>
+                        ask(Queue(payload, broker, consumer, reqId, zero));
+                        tell(request(payload, broker, consumer, reqId));
+                        MessageBrokerAgent(head, tail, predecessor(retryAttempt), maxretry)
+        ).
+
+
+    RegressionQueue(counter: MyInteger, head: MyInteger) =
+        ((toInt(counter) < toInt(head)) ->
+            sum payload in Payload, reqId in MyInteger :
+                get(Queue(payload, broker, consumer, reqId, counter));
+                tell(Queue(payload, broker, consumer, reqId, predecessor(counter)));
+                RegressionQueue(successor(counter), head)
+        ).
+
+
+    ConsumerAgent =
+        tell(pull_request(consumer, broker));
+
+        sum reqId in MyInteger:
+            (
+                (get(request(ok, broker, consumer, reqId));
+                tell(ack(consumer, broker, reqId));
+                tell(success(reqId));
+                ConsumerAgent)
+            +
+                (get(request(ko, broker, consumer, reqId));
+                tell(nack(consumer, broker, reqId));
+                ConsumerAgent)
+            +
+                ConsumerAgent
+            ).
+
+    DisturbanceNetworkAgent =
+        sum payload in Payload, reqId in MyInteger:
+            (
+                get(request(payload, producer, broker, reqId));
+                (
+                    tell(request(ko, producer, broker, reqId));
+                    DisturbanceNetworkAgent
+                    +
+                    DisturbanceNetworkAgent
+                )
+                +
+                get(request(payload, broker, consumer, reqId));
+                (
+                    tell(request(ko, broker, consumer, reqId));
+                    DisturbanceNetworkAgent
+                    +
+                    DisturbanceNetworkAgent
+                )
+            ).
+
+            Init = ProducerAgent(zero,two)||MessageBrokerAgent(zero, two, two, two)||ConsumerAgent||DisturbanceNetworkAgent.

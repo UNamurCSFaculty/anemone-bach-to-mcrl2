@@ -1,0 +1,106 @@
+set MyInteger = {zero, one, two, three, four}. Int = {0,1,2,3,4}. CBState = {closed, open, halfopen}.
+    Service = {producer, cb, consumer}.
+
+    
+map successor: MyInteger->MyInteger. toInt: MyInteger -> Int.
+eqn successor(zero) = one. successor(one) = two. successor(two) = three. successor(three) = four.
+    toInt(zero) = 0. toInt(one) = 1. toInt(two) = 2. toInt(three) = 3.  
+
+
+proc
+    ProducerAgent(reqId: MyInteger, maxReqId: MyInteger) =
+        tell(request(producer, cb, reqId));
+        (
+            get(response(cb, producer, reqId));
+            tell(success(reqId))
+            +
+            get(responseFailed(cb, producer, reqId));
+            tell(failure(reqId))
+        );
+        (!(toInt(reqId)=toInt(maxReqId))) ->ProducerAgent(successor(reqId),maxReqId).
+
+
+
+    CircuitBreaker(state: CBState, errorCount: MyInteger, errorThreshold: MyInteger) =
+        (state = closed) ->
+            sum reqId in MyInteger :
+                get(request(producer, cb, reqId));
+                tell(request(cb, consumer, reqId));
+                WaitResponse(reqId, errorCount, errorThreshold)
+        <>
+            (state = open) ->
+                sum reqId in MyInteger :
+                    
+                    get(request(producer, cb, reqId));
+                    tell(responseFailed(cb, producer, reqId));
+                    CircuitBreaker(open, zero, errorThreshold)
+                    
+                    +
+                    tell(timeout(zero)) ;
+                    CircuitBreaker(halfopen, zero, errorThreshold)
+                    
+            <>
+            (state = halfopen) ->
+                sum reqId in MyInteger :
+                    get(request(producer, cb, reqId));
+                    tell(healthcheck(cb, consumer, reqId));
+                    WaitHalfOpen(reqId, errorThreshold).
+
+    WaitResponse(reqId: MyInteger, errorCount: MyInteger, errorThreshold: MyInteger) =
+        (
+            get(response(consumer, cb, reqId));
+            tell(response(cb, producer, reqId));
+            CircuitBreaker(closed, zero, errorThreshold)
+        +
+            tell(timeout(reqId));
+            tell(responseFailed(cb, producer, reqId));
+            (
+                toInt(successor(errorCount)) >= toInt(errorThreshold) ->
+                    CircuitBreaker(open, zero, errorThreshold)
+                <>
+                    CircuitBreaker(closed, successor(errorCount), errorThreshold)
+            )
+        +
+        get(responseFailed(consumer, cb, reqId));
+        tell(responseFailed(cb, producer, reqId));
+            (
+                toInt(successor(errorCount)) >= toInt(errorThreshold) ->
+                    CircuitBreaker(open, zero, errorThreshold)
+                <>
+                    CircuitBreaker(closed, successor(errorCount), errorThreshold)
+            )
+        ).
+
+    WaitHalfOpen(reqId: MyInteger, errorThreshold: MyInteger) =
+        (
+            get(response(consumer, cb, reqId));
+            tell(response(cb, producer, reqId));
+            CircuitBreaker(closed, zero, errorThreshold)
+        +
+            tell(timeout(reqId));
+            tell(responseFailed(cb, producer, reqId));
+            CircuitBreaker(open, zero, errorThreshold)
+        + 
+            get(responseFailed(consumer, cb, reqId));
+            tell(responseFailed(cb, producer, reqId));
+            CircuitBreaker(open, zero, errorThreshold)
+        ).
+
+    ConsumerAgent =
+        sum reqId in MyInteger :
+            (
+                get(request(cb, consumer, reqId))
+            +
+                get(healthcheck(cb, consumer, reqId))
+            );
+            (
+                tell(response(consumer, cb, reqId));
+                ConsumerAgent
+            +
+                tell(responseFailed(consumer, cb, reqId));
+                ConsumerAgent
+            +
+                ConsumerAgent
+            ).
+
+

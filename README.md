@@ -5,9 +5,9 @@ Automated translation framework from **Bach** to **mCRL2**.
 This repository accompanies the paper:
 
 > **Modelling Shared-Space Coordination in mCRL2: A Bach-to-mCRL2 Translation Framework**  
-> Corentin Reuther, Jean-Marie Jacquet  
-> University of Namur  
->{corentin.reuther, jean-marie.jacquet}@unamur.be
+> anonymized authors 
+> anonymized university 
+> anonymized emails
 
 ---
 
@@ -136,6 +136,84 @@ As a result, both the **structure of the domain** and the **numeric interpretati
 of its elements are preserved in the translation.
 
 
+## Case Studies
+
+Three coordination mechanisms have been translated from Bach to mCRL2 as case studies:
+
+- **Load Balancer** — distributes incoming requests across multiple workers
+- **Circuit Breaker** — protects services from cascading failures by tracking error states
+- **Message Broker** — mediates asynchronous communication between producers and consumers
+
+The load balancer is the primary case study presented in the accompanying paper. The circuit breaker and message broker were developed exploratorily and serve as additional illustrations of the framework's applicability to realistic coordination patterns.
+
+---
+
+## Automated Proof System
+
+The tool includes an automated proof pipeline that translates Bach temporal properties into verifiable mCRL2 artifacts, closing the end-to-end loop from Bach specification to model-checked proof.
+
+### Bach temporal property → mCRL2
+
+Given a Bach temporal property (e.g. `Reach #a=1`, `Next #b=2`, `(#a=1) Until (#b>=2)`), the tool automatically generates all the artifacts required for verification in mCRL2:
+
+1. **Observable action** — a `BB_`-prefixed action added to the `act` block
+2. **Blackboard guard** — a new branch in the `proc Blackboard` process, emitting the observable action whenever the content predicate holds
+3. **`allow` update** — the new action is added to the `allow` set
+4. **μ-calculus formula** — the temporal operator is translated into its μ-calculus equivalent following the mappings below
+
+The three Bach operators translate as follows:
+
+| Bach | μ-calculus |
+|------|------------|
+| `Reach φ` | `<true*> BB_φ` |
+| `Next φ` | `<true> BB_φ` |
+| `φ1 Until φ2` | `mu X. (BB_φ2 \|\| (BB_φ1 && <true> X))` |
+
+Composed predicates (e.g. `#a=1 & #b=2`) generate a single combined guard and a single `BB_` action.
+
+### Counterexample interpretation
+
+When mCRL2 returns a counterexample (a trace of actions), the tool interprets it back in Bach terms: each action in the trace is mapped to the corresponding Bach operation (`tell`, `get`, `ask`, `nask`) and tuple, so the user can read the counterexample directly in the vocabulary of their original Bach program rather than in raw mCRL2 action names.
+
+---
+
+## Troubleshooting
+
+### Type inference failure in `Elem` — `UnknownType` constructors
+
+Unlike Bach, mCRL2 requires all elements stored in the blackboard to be explicitly typed. The translator therefore runs an **automatic type inference algorithm** that associates a mCRL2 sort to each field of every tuple that may appear on the blackboard.
+
+This inference can fail in certain cases, producing constructors with `UnknownType` arguments in the generated `Elem` sort, for example:
+
+```
+Elem = struct
+    ...
+    reponse(UnknownType, UnknownType, MyInteger) |
+    ...
+```
+
+**Cause:** This typically happens when **two sorts share elements with the same name or an overlapping structure**, making it impossible for the algorithm to unambiguously resolve the type of a given field.
+
+**Fix:** Before running the generated mCRL2 code, inspect the `Elem` sort and verify that all constructors have been correctly typed. If any `UnknownType` appears, review your Bach sort definitions for ambiguities — in particular, check whether two sorts define elements with the same name or a common structure, and disambiguate them.
+
+### Function call inlined as a type in `Elem` constructor
+
+The type inference algorithm may produce an `Elem` constructor where a field type is a **function application** rather than a sort name, for example:
+
+```
+Elem = struct
+    ...
+    Queue(Payload, Service, Service, MyInteger, predecessor(MyInteger)) |
+    Queue(Payload, Service, Service, MyInteger, MyInteger) |
+    ...
+```
+
+**Cause:** This happens when a tuple is put on the blackboard with a **mapped value as argument** (e.g. `tell(Queue(..., predecessor(counter)))`). The algorithm infers the type of the field from `predecessor(counter)` and resolves it as `predecessor(MyInteger)` — the function application — instead of its return type `MyInteger`. This results in two conflicting constructors for the same tuple shape, which is invalid mCRL2.
+
+**Fix:** Replace `predecessor(MyInteger)` (or any similar expression) with the correct return sort `MyInteger` directly in the `Elem` definition. Each tuple shape should appear only once, with plain sort names as field types.
+
+---
+
 ## Example of translation
 
 Bach
@@ -226,7 +304,7 @@ init
 			nab|nask -> Nasked
 		},
 		Blackboard({:}) 
-		|| %... Entre  your agents
+		|| %... Enter  your agents
 		)
 	);
 ```

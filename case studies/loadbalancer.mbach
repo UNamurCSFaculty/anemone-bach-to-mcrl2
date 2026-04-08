@@ -1,0 +1,42 @@
+set Service = {pzero, loadBalancer, czero, cone}. MyInteger = {zero, one, two}. Int = {0,1,2}.
+
+map toInt: MyInteger -> Int. successor: MyInteger->MyInteger. mod2: MyInteger->MyInteger.
+eqn toInt(zero) = 0. toInt(one) = 1. toInt(two) = 2.
+    successor(zero) = one. successor(one) = two.
+    mod2(zero) = zero. mod2(one) = one. mod2(two) = zero.
+
+proc
+    ProducerAgent(producerId: Service, reqId: MyInteger, maxReqId: MyInteger) =
+        tell(request(producerId, loadBalancer, reqId));
+        sum consumerId in Service:
+            get(response(loadBalancer, producerId, consumerId, reqId));
+            tell(success(consumerId, producerId, reqId));
+            (!(toInt(reqId) = toInt(maxReqId))) -> ProducerAgent(producerId, successor(reqId), maxReqId).
+
+
+    LoadBalancer(roundRobinIndex: MyInteger) =
+        sum  producerId in Service, consumerId in Service, reqId in MyInteger:
+            (get(request(producerId, loadBalancer, reqId));
+            
+            (
+                (mod2(roundRobinIndex) = zero) ->
+                tell(request(loadBalancer, czero, producerId, reqId));
+                LoadBalancer(successor(roundRobinIndex))
+            <>
+                (mod2(roundRobinIndex)= one) ->
+                tell(request(loadBalancer, cone, producerId, reqId));
+                LoadBalancer(successor(roundRobinIndex))
+            ))
+            +
+            get(response(consumerId, loadBalancer, producerId, reqId));
+            tell(response(loadBalancer, producerId, consumerId, reqId));
+            LoadBalancer(roundRobinIndex).
+
+
+
+  ConsumerAgent(consumerId: Service) =
+    sum producerId in Service, reqId in MyInteger :
+      get(request(loadBalancer, consumerId, producerId, reqId));
+      tell(response(consumerId, loadBalancer, producerId, reqId));
+      ConsumerAgent(consumerId).
+

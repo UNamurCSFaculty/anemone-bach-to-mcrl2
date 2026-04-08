@@ -298,7 +298,7 @@ object BachToMCRL2 {
       "\t\tcomm({\n"+
       "\t\t\ttb|tell -> Told,\n\t\t\tgb|get  -> Got,\n\t\t\tab|ask  -> Asked,\n\t\t\tnab|nask -> Nasked\n"+
       "\t\t},\n"+
-      "\t\tBlackboard({:}) \n\t\t|| %... Entre  your agents\n"+
+      "\t\tBlackboard({:}) \n\t\t|| %... Enter  your agents\n"+
       "\t\t)\n"+
       "\t);\n"
 

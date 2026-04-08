@@ -1,0 +1,99 @@
+% mCRL2 generated from Bach !
+sort
+	MyInteger = struct zero | one | two | three | four;
+	%Int
+	CBState = struct closed | open | halfopen;
+	Service = struct producer | cb | consumer;
+	Elem = struct
+		response(Service,Service,MyInteger) |
+		request(Service,Service,MyInteger) |
+		responseFailed(Service,Service,MyInteger) |
+		timeout(MyInteger) |
+		failure(MyInteger) |
+		healthcheck(Service,Service,MyInteger) |
+		success(MyInteger);
+
+	BB = Bag(Elem);
+
+map
+	successor: MyInteger -> MyInteger;
+	toInt: MyInteger -> Int;
+
+eqn
+	successor(zero) = one;
+	successor(one) = two;
+	successor(two) = three;
+	successor(three) = four;
+	toInt(zero) = 0;
+	toInt(one) = 1;
+	toInt(two) = 2;
+	toInt(three) = 3;
+
+act
+	tell, get, ask, nask: Elem;
+	tb, gb, ab, nab: Elem;
+	Told, Got, Asked, Nasked: Elem;
+
+proc
+	Blackboard(myBB: BB) =
+		sum x: Elem. tb(x) . Blackboard(myBB + {x:1}) +
+		sum x: Elem. (count(x,myBB) > 0) -> gb(x) . Blackboard(myBB - {x:1}) +
+		sum x: Elem. (count(x,myBB) > 0) -> ab(x) . Blackboard(myBB) +
+		sum x: Elem. (count(x,myBB) == 0) -> nab(x) . Blackboard(myBB);
+
+	ProducerAgent(reqId: MyInteger, maxReqId: MyInteger) =
+		tell(request(producer,cb,reqId)) . (get(response(cb,producer,reqId)) . tell(success(reqId)) + get(responseFailed(cb,producer,reqId)) . tell(failure(reqId))) . 
+		(! (toInt(reqId) == toInt(maxReqId))) ->
+		 	(ProducerAgent(successor(reqId),maxReqId));
+
+	CircuitBreaker(state: CBState, errorCount: MyInteger, errorThreshold: MyInteger) =
+		
+		(state == closed) ->
+		 	(sum reqId:MyInteger.
+			get(request(producer,cb,reqId)) . tell(request(cb,consumer,reqId)) . WaitResponse(reqId,errorCount,errorThreshold))
+		 <>
+		 	(
+		(state == open) ->
+		 	(sum reqId:MyInteger.
+			(get(request(producer,cb,reqId)) . tell(responseFailed(cb,producer,reqId)) . CircuitBreaker(open,zero,errorThreshold) + CircuitBreaker(halfopen,zero,errorThreshold)))
+		 <>
+		 	(
+		(state == halfopen) ->
+		 	(sum reqId:MyInteger.
+			get(request(producer,cb,reqId)) . tell(healthcheck(cb,consumer,reqId)) . WaitHalfOpen(reqId,errorThreshold))
+		)
+		);
+
+	WaitResponse(reqId: MyInteger, errorCount: MyInteger, errorThreshold: MyInteger) =
+		(get(response(consumer,cb,reqId)) . tell(response(cb,producer,reqId)) . CircuitBreaker(closed,zero,errorThreshold) + (tell(timeout(reqId)) . tell(responseFailed(cb,producer,reqId)) . 
+		(toInt(succ(errorCount)) >= toInt(errorThreshold)) ->
+		 	(CircuitBreaker(open,zero,errorThreshold))
+		 <>
+		 	(CircuitBreaker(closed,succ(errorCount),errorThreshold))
+		 + get(responseFailed(consumer,cb,reqId)) . tell(responseFailed(cb,producer,reqId)) . 
+		(toInt(succ(errorCount)) >= toInt(errorThreshold)) ->
+		 	(CircuitBreaker(open,zero,errorThreshold))
+		 <>
+		 	(CircuitBreaker(closed,succ(errorCount),errorThreshold))
+		));
+
+	WaitHalfOpen(reqId: MyInteger, errorThreshold: MyInteger) =
+		(get(response(consumer,cb,reqId)) . tell(response(cb,producer,reqId)) . CircuitBreaker(closed,zero,errorThreshold) + (tell(timeout(reqId)) . tell(responseFailed(cb,producer,reqId)) . CircuitBreaker(open,zero,errorThreshold) + get(responseFailed(consumer,cb,reqId)) . tell(responseFailed(cb,producer,reqId)) . CircuitBreaker(open,zero,errorThreshold)));
+
+	ConsumerAgent() =
+		sum reqId:MyInteger.
+			(get(request(cb,consumer,reqId)) + get(healthcheck(cb,consumer,reqId))) . (tell(response(consumer,cb,reqId)) . ConsumerAgent() + (tell(responseFailed(consumer,cb,reqId)) . ConsumerAgent() + ConsumerAgent()));
+
+
+init
+	allow({Told, Got, Asked, Nasked},
+		comm({
+			tb|tell -> Told,
+			gb|get  -> Got,
+			ab|ask  -> Asked,
+			nab|nask -> Nasked
+		},
+		Blackboard({:}) 
+		|| %... Enter  your agents
+		)
+	);
