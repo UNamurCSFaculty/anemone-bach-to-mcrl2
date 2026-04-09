@@ -6,7 +6,7 @@ This repository accompanies the paper:
 
 > **Modelling Shared-Space Coordination in mCRL2: A Bach-to-mCRL2 Translation Framework**  
 > anonymized authors 
-> anonymized university 
+> anonymized insitutions 
 > anonymized emails
 
 ---
