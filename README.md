@@ -42,95 +42,55 @@ This project bridges that gap by providing an **automated translation from Bach 
 
 ---
 
-## Numeric Domains and Translation of `Int` / `Nat`
+## Numeric Domains — Convention
 
-A specific issue arises when translating **numeric domains** from Bach to mCRL2.
+mCRL2 does not accept numeric literals as sort constructors. The **recommended convention** is therefore to declare numeric domains directly using named constructors in your Bach program:
 
-In Bach, domains may explicitly contain numeric literals, for example:
 ```
-set Int = {0,1,2,3,4}.
-```
-
-This declaration defines a **finite domain of integers** that can be used as
-parameters in processes or tuples.
-
-However, in mCRL2, **constructors of algebraic data types cannot be numeric literals**.
-Constructors must be identifiers starting with alphabetic characters.
-
-For this reason, the translator applies the following strategy.
-
-### Named constructors for finite numeric domains
-
-Finite numeric domains are encoded using **named constructors**.
-Bach:
-```
-set Int = {0,1,2,3,4}.
+set MyInteger = {zero, one, two, three, four}.
 ```
 
-Translation in mCRL2:
+The translator will then generate the corresponding mCRL2 sort without any renaming:
 
 ```
 sort
-MyInteger = struct zero | one | two | three | four;
+  MyInteger = struct zero | one | two | three | four;
 ```
 
-This encoding preserves the **cardinality and finiteness** of the original domain.
+This keeps the generated code readable and avoids implicit renaming surprises.
 
-Each constructor represents one element of the original Bach set.
+> **Note:** `Int` is a predefined sort in mCRL2. When you declare `set Int = {0,1,2,3,4}` in Bach, the translator recognises it as a special case and comments it out (`%Int`) in the generated mCRL2 code rather than translating it — since the sort already exists in mCRL2. Declaring it in Bach is still useful to make the domain explicit on the Bach side.
 
-This ensures that the **state space remains finite**, which is required for
-explicit-state model checking.
+### Adding arithmetic comparisons
 
-### Conversion to built-in integers
+Named constructors are symbolic — they cannot be compared with `<`, `>` or used in arithmetic directly. When you need arithmetic comparisons, **add an explicit `Int` sort and a `toInt` map** alongside your named domain:
 
-When arithmetic comparisons are required, constructors are converted to the built-in `Int` sort:
 ```
-map
-toInt: MyInteger -> Int;
-```
-with equations:
-```
-eqn
-toInt(zero) = 0;
-toInt(one) = 1;
-toInt(two) = 2;
-toInt(three) = 3;
-toInt(four) = 4;
+set MyInteger = {zero, one, two, three, four}.
+    Int        = {0, 1, 2, 3, 4}.
+
+map toInt: MyInteger -> Int.
+
+eqn toInt(zero)  = 0.
+    toInt(one)   = 1.
+    toInt(two)   = 2.
+    toInt(three) = 3.
+    toInt(four)  = 4.
 ```
 
-Arithmetic operations can then be written as:
+You can then use `toInt` in conditions:
+
 ```
-toInt(reqId) == toInt(maxReqId)
+!(toInt(reqId) = toInt(maxReqId))
 ```
 
-This allows the translated model to reuse the **built-in arithmetic operators**
-of mCRL2.
+The `Int` sort is commented out in the generated mCRL2 (`%Int`) because mCRL2 has a built-in `Int` type. The `toInt` map and its equations are translated normally and allow the model to reuse mCRL2's built-in arithmetic operators.
 
+### Why named constructors?
 
-## Semantic interpretation
-
-The function `toInt` defines a **semantic correspondence** between:
-
-- the **symbolic domain** used in the translated model
-- the **numeric domain** used in the original Bach program
-
-Formally, `toInt` establishes a mapping:
-```
-MyInteger → Int
-```
-that preserves the interpretation of numeric constants.
-
-This mapping is **total and deterministic**, ensuring that comparisons performed
-in the translated model correspond exactly to those in the original Bach program.
-
-## Rationale
-
-This design choice has several advantages:
-
-- it preserves the **finite nature of the Bach domain**
-- it ensures **compatibility with mCRL2 typing constraints**
-- it enables **arithmetic comparisons when required**
-- it keeps the **state space finite**, which is necessary for model checking
+- mCRL2 requires all sort constructors to be valid identifiers (alphabetic)
+- Named constructors keep the state space **finite**, which is required for explicit-state model checking
+- `toInt` establishes a total, deterministic mapping to the built-in `Int` sort, preserving the numeric interpretation when arithmetic is needed
 
 As a result, both the **structure of the domain** and the **numeric interpretation**
 of its elements are preserved in the translation.
@@ -211,6 +171,18 @@ Elem = struct
 **Cause:** This happens when a tuple is put on the blackboard with a **mapped value as argument** (e.g. `tell(Queue(..., predecessor(counter)))`). The algorithm infers the type of the field from `predecessor(counter)` and resolves it as `predecessor(MyInteger)` — the function application — instead of its return type `MyInteger`. This results in two conflicting constructors for the same tuple shape, which is invalid mCRL2.
 
 **Fix:** Replace `predecessor(MyInteger)` (or any similar expression) with the correct return sort `MyInteger` directly in the `Elem` definition. Each tuple shape should appear only once, with plain sort names as field types.
+
+---
+
+## Tool Interface
+
+### Bach → mCRL2 Translator
+
+![Bach to mCRL2 translator window](img/BachToMcrl2.png)
+
+### Proof Translation
+
+![Proof translation window](img/proofTranslation.png)
 
 ---
 

@@ -37,8 +37,12 @@ import utils.Styles
 import utils.PlaceholderTextArea
 
 import java.awt.{Color, Graphics2D}
+import java.io.{File, PrintWriter}
+import java.nio.file.Files
 import javax.swing.BorderFactory
 import javax.swing.border.TitledBorder
+import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
 
 import scala.swing._
 import scala.swing.event._
@@ -68,6 +72,40 @@ class BachToMcrl2Window(bb: ABBlackboard, scenes: ABSetOfScenes) extends Frame {
     java.awt.Toolkit.getDefaultToolkit.getSystemClipboard.setContents(sel, null)
   }
 
+  // Opens a file chooser filtered to .mbach files and loads the content into the input area.
+  private def loadBachFile(): Unit = {
+    val chooser = new JFileChooser()
+    chooser.setDialogTitle("Open Bach file")
+    chooser.setFileFilter(new FileNameExtensionFilter("Bach files (*.mbach)", "mbach"))
+    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+      val file = chooser.getSelectedFile
+      inputArea.text     = new String(Files.readAllBytes(file.toPath))
+      statusLabel.text      = s"Loaded: ${file.getName}"
+      statusLabel.foreground = Color.GRAY
+    }
+  }
+
+  // Opens a file chooser and saves the mCRL2 output to a .mcrl2 file.
+  // Appends the .mcrl2 extension automatically if the user did not type it.
+  private def saveMcrl2File(): Unit = {
+    if (outputArea.text.trim.isEmpty) {
+      statusLabel.text      = "/!\\ Nothing to save — translate first."
+      statusLabel.foreground = Color.RED
+      return
+    }
+    val chooser = new JFileChooser()
+    chooser.setDialogTitle("Save mCRL2 file")
+    chooser.setFileFilter(new FileNameExtensionFilter("mCRL2 files (*.mcrl2)", "mcrl2"))
+    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+      var file = chooser.getSelectedFile
+      if (!file.getName.endsWith(".mcrl2")) file = new File(file.getPath + ".mcrl2")
+      val writer = new PrintWriter(file)
+      try { writer.write(outputArea.text) } finally { writer.close() }
+      statusLabel.text      = s"Saved: ${file.getName}"
+      statusLabel.foreground = new Color(0, 130, 0)
+    }
+  }
+
 
     /* ---------------- InputArea ---------------- */
 
@@ -76,10 +114,32 @@ class BachToMcrl2Window(bb: ABBlackboard, scenes: ABSetOfScenes) extends Frame {
     border = Swing.EmptyBorder(8, 10, 8, 10)
   }
 
+  private val loadBtn = new Button("Load .mbach") {
+    font = Styles.defaultFont
+    preferredSize = new java.awt.Dimension(110, 26)
+  }
+
+  // Header for the input area: title on the left, Load button on the right
+  private val inputHeader = new BorderPanel {
+    opaque = false
+    border = Swing.EmptyBorder(2, 4, 2, 4)
+    layout(new Label("Bach input") {
+      font      = Styles.defaultBoldFont
+      foreground = headerColor
+    }) = BorderPanel.Position.West
+    layout(loadBtn) = BorderPanel.Position.East
+  }
+
   private val inputScroll = new ScrollPane(inputArea) {
     minimumSize = new java.awt.Dimension(400, 200)
   }
-  inputScroll.peer.setBorder(titledBorder("Bach input"))
+
+  private val inputPanel = new BorderPanel {
+    opaque = false
+    border = BorderFactory.createLineBorder(borderColor)
+    layout(inputHeader) = BorderPanel.Position.North
+    layout(inputScroll) = BorderPanel.Position.Center
+  }
 
 
   /* ---------------- OutputArea ---------------- */
@@ -96,7 +156,12 @@ class BachToMcrl2Window(bb: ABBlackboard, scenes: ABSetOfScenes) extends Frame {
     preferredSize = new java.awt.Dimension(70, 26)
   }
 
-  // Header row for output: label on the left, copy button on the right
+  private val saveBtn = new Button("Save .mcrl2") {
+    font = Styles.defaultFont
+    preferredSize = new java.awt.Dimension(110, 26)
+  }
+
+  // Header for the output area: title on the left, Copy and Save buttons on the right
   private val outputHeader = new BorderPanel {
     opaque = false
     border = Swing.EmptyBorder(2, 4, 2, 4)
@@ -104,7 +169,11 @@ class BachToMcrl2Window(bb: ABBlackboard, scenes: ABSetOfScenes) extends Frame {
       font      = Styles.defaultBoldFont
       foreground = headerColor
     }) = BorderPanel.Position.West
-    layout(copyBtn) = BorderPanel.Position.East
+    layout(new FlowPanel {
+      opaque = false
+      contents += copyBtn
+      contents += saveBtn
+    }) = BorderPanel.Position.East
   }
 
   private val outputScroll = new ScrollPane(outputArea) {
@@ -148,15 +217,118 @@ class BachToMcrl2Window(bb: ABBlackboard, scenes: ABSetOfScenes) extends Frame {
   }
 
 
+  /* ---------------- Guide panel ---------------- */
+
+  private val guideText =
+    """HOW TO USE
+──────────────────────────────
+Paste or type a Bach program 
+in the input area, then click
+Translate to generate the
+corresponding mCRL2 code.
+
+BACH PROGRAM STRUCTURE
+──────────────────────────────
+  set  <name> = {<elems>}.
+  map  <name>: <dom> -> <dom>.
+  eqn  <name>(<arg>) = <val>.
+  proc <name>(<params>) =
+       <body>.
+
+COORDINATION PRIMITIVES
+──────────────────────────────
+  tell(t)   put tuple t
+  get(t)    consume tuple t
+            (blocks if absent)
+  ask(t)    check presence of t
+            (blocks if absent)
+  nask(t)   check absence of t
+            (blocks if present)
+
+ACP OPERATORS
+──────────────────────────────
+  P ; Q     sequential
+  P || Q    parallel
+  P + Q     non-deterministic
+  cond -> P guarded choice
+  cond -> P <> Q
+            if-then-else
+
+SUM OPERATOR
+──────────────────────────────
+  sum x in D : P
+  (quantified non-det. choice)
+
+NUMERIC DOMAINS — CONVENTION
+──────────────────────────────
+  Always declare numeric domains
+  using named constructors in 
+  Bach:
+
+    MyInteger = {zero,one,two}.
+
+  Beacause mCRL2 does not accept 
+  numeric literals as sort 
+  constructors. Therefore, this 
+  convention is necessary for 
+  the translated code to work.
+
+  Int is predefined in mCRL2, so
+  declaring it in Bach is fine 
+  but not mandatory for the 
+  translation. The translator 
+  will comment it out (%Int) 
+  to avoid conflicts.
+
+  Only add Int and toInt when you
+  need arithmetic comparisons:
+
+    Int = {0,1,2}.
+    toInt: MyInteger -> Int.
+    toInt(zero) = 0.
+    toInt(one)  = 1.
+    toInt(two)  = 2.
+
+  Use toInt in conditions:
+    !(toInt(x) = toInt(max))
+
+TROUBLESHOOTING
+──────────────────────────────
+  If Elem contains UnknownType:
+  it is possible that two sorts 
+  share element names.
+  Disambiguate your set decls.
+
+  If Elem contains an expression
+  like predecessor(MyInteger)
+  instead of MyInteger as a field
+  type: the translator inferred
+  the type from a mapped value
+  (e.g. tell(...,predecessor(x)))
+  instead of the return sort.
+  Fix: manually replace
+  predecessor(MyInteger) with
+  MyInteger in the Elem sort."""
+
+  private val guideArea = new TextArea(guideText) {
+    editable   = false
+    font       = Styles.monoFont
+    background = new Color(248, 252, 255)
+    foreground = new Color(40, 55, 80)
+    border     = Swing.EmptyBorder(12, 14, 12, 14)
+  }
+
+  private val guideScroll = new ScrollPane(guideArea) {
+    preferredSize = new java.awt.Dimension(265, 500)
+    minimumSize   = new java.awt.Dimension(230, 200)
+  }
+  guideScroll.peer.setBorder(titledBorder("Guide"))
+
+
   /* ---------------- Main Layout ---------------- */
 
-  // The window is split horizontally into two resizable halves:
-  //   - top half : Bach input area
-  //   - bottom half : Translate/Clear buttons + mCRL2 output + status
-  //
-  // The divider can be dragged at any time to give more space to either side.
-  // dividerLocation sets the default position (in pixels from the top).
-  // With a window height of ~650px and 40px padding, 250px gives roughly equal halves.
+  // Right side: input on top, buttons + output + status below.
+  // The horizontal divider between input and output can be dragged freely.
   private val outputWithButtons = new BoxPanel(Orientation.Vertical) {
     opaque = false
     contents += buttonRow
@@ -164,9 +336,19 @@ class BachToMcrl2Window(bb: ABBlackboard, scenes: ABSetOfScenes) extends Frame {
     contents += statusLabel
   }
 
-  private val splitPane = new SplitPane(Orientation.Horizontal, inputScroll, outputWithButtons) {
-    dividerLocation  = 250  // equal split by default
-    continuousLayout = true // panels resize live while dragging
+  // The horizontal SplitPane splits input (top) from output (bottom).
+  // dividerLocation = 250 gives roughly equal halves at default window height.
+  // continuousLayout = true means panels resize live while dragging the divider.
+  private val workSplit = new SplitPane(Orientation.Horizontal, inputPanel, outputWithButtons) {
+    dividerLocation  = 250
+    continuousLayout = true
+    opaque           = false
+  }
+
+  // The vertical SplitPane puts the guide on the left and the workspace on the right.
+  private val mainSplit = new SplitPane(Orientation.Vertical, guideScroll, workSplit) {
+    dividerLocation  = 275
+    continuousLayout = true
     opaque           = false
   }
 
@@ -177,13 +359,13 @@ class BachToMcrl2Window(bb: ABBlackboard, scenes: ABSetOfScenes) extends Frame {
     }
     opaque = true
     border = Swing.EmptyBorder(20, 20, 20, 20)
-    layout(splitPane) = BorderPanel.Position.Center
+    layout(mainSplit) = BorderPanel.Position.Center
   }
 
 
   /* ---------------- Event Handling ---------------- */
 
-  listenTo(translateBtn, clearBtn, copyBtn)
+  listenTo(translateBtn, clearBtn, copyBtn, saveBtn, loadBtn)
   reactions += {
 
     case ButtonClicked(`translateBtn`) =>
@@ -192,25 +374,26 @@ class BachToMcrl2Window(bb: ABBlackboard, scenes: ABSetOfScenes) extends Frame {
         try {
           val parser = new AnimBachSimulParser()
           val prgm   = parser.parse_prgm(code)
-          outputArea.text   = BachToMCRL2.translatePrgm(prgm)
-          statusLabel.text      = "Translation successful."
+          outputArea.text        = BachToMCRL2.translatePrgm(prgm)
+          statusLabel.text       = "Translation successful."
           statusLabel.foreground = new Color(0, 130, 0)
         } catch {
           case e: Exception =>
-            outputArea.text   = ""
-            statusLabel.text      = s"/!\\ Error: ${e.getMessage}"
+            outputArea.text        = ""
+            statusLabel.text       = s"/!\\ Error: ${e.getMessage}"
             statusLabel.foreground = Color.RED
         }
       }
 
     case ButtonClicked(`clearBtn`) =>
-      inputArea.text    = ""
-      outputArea.text   = ""
-      statusLabel.text      = " "
+      inputArea.text         = ""
+      outputArea.text        = ""
+      statusLabel.text       = " "
       statusLabel.foreground = Color.GRAY
 
-    case ButtonClicked(`copyBtn`) =>
-      copyToClipboard(outputArea.text)
+    case ButtonClicked(`copyBtn`) => copyToClipboard(outputArea.text)
+    case ButtonClicked(`saveBtn`) => saveMcrl2File()
+    case ButtonClicked(`loadBtn`) => loadBachFile()
   }
 
   pack()
