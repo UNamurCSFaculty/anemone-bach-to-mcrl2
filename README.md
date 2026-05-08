@@ -5,9 +5,9 @@ Automated translation framework from **Bach** to **mCRL2**.
 This repository accompanies the paper:
 
 > **Modelling Shared-Space Coordination in mCRL2: A Bach-to-mCRL2 Translation Framework**  
-> anonymized authors 
-> anonymized insitutions 
-> anonymized emails
+> Corentin Reuther, Jean-Marie Jacquet 
+> Nadi Research Institute, Faculty of Computer Science, University of Namur
+> {corentin.reuther,jean-marie.jacquet}@unamur.be
 
 ---
 
@@ -125,9 +125,9 @@ The three Bach operators translate as follows:
 
 | Bach          | μ-calculus                               |
 |---------------|------------------------------------------|
-| `Reach φ`     | `<true*> BB_φ`                           |
-| `Next φ`      | `<true> BB_φ`                            |
-| `φ1 Until φ2` | `mu X. (BB_φ2 \|\| (BB_φ1 && <true> X))` |
+| `Reach φ`     | `<true*> <BB_φ>true`                           |
+| `Next φ`      | `<true> <BB_φ>true`                            |
+| `φ1 Until φ2` | `mu X. (<BB_φ2>true \|\| (<BB_φ1>true && <true> X))` |
 
 Composed predicates (e.g. `#a=1 & #b=2`) generate a single combined guard and a single `BB_` action.
 
@@ -184,99 +184,5 @@ Elem = struct
 
 ![Proof translation window](img/proofTranslation.png)
 
----
-
-## Example of translation
-
-Bach
-```
-set MyInteger = {zero, one, two, three, four}. 
-    Int = {0,1,2,3,4}. 
-    CBState = {closed, open, halfopen}.
-    Service = {producer, cb, consumer}.
-
-map successor: MyInteger->MyInteger. 
-    toInt: MyInteger -> Int.
-
-eqn successor(zero) = one. successor(one) = two. successor(two) = three. successor(three) = four.
-    toInt(zero) = 0. toInt(one) = 1. toInt(two) = 2. toInt(three) = 3.  
 
 
-proc
-    ProducerAgent(reqId: MyInteger, maxReqId: MyInteger) =
-        tell(request(producer, cb, reqId));
-        (
-            get(response(cb, producer, reqId));
-            tell(success(reqId))
-            +
-            get(responseFailed(cb, producer, reqId));
-            tell(failure(reqId))
-        );
-        (!(toInt(reqId)=toInt(maxReqId))) ->ProducerAgent(successor(reqId),maxReqId).
-
-
-
-```
-mCRL2
-```
-% mCRL2 generated from Bach !
-sort
-	MyInteger = struct zero | one | two | three | four;
-    %Int
-	CBState = struct closed | open | halfopen;
-	Service = struct producer | cb | consumer;
-
-	Elem = struct
-		response(Service,Service,MyInteger) |
-		request(Service,Service,MyInteger) |
-		responseFailed(Service,Service,MyInteger) |
-		failure(MyInteger) |
-		success(MyInteger);
-
-	BB = Bag(Elem);
-
-map
-	successor: MyInteger -> MyInteger;
-	toInt: MyInteger -> Int;
-
-eqn
-	successor(zero) = one;
-	successor(one) = two;
-	successor(two) = three;
-	successor(three) = four;
-	toInt(zero) = 0;
-	toInt(one) = 1;
-	toInt(two) = 2;
-	toInt(three) = 3;
-
-act
-	tell, get, ask, nask: Elem;
-	tb, gb, ab, nab: Elem;
-	Told, Got, Asked, Nasked: Elem;
-
-proc
-	Blackboard(myBB: BB) =
-		sum x: Elem. tb(x) . Blackboard(myBB + {x:1}) +
-		sum x: Elem. (count(x,myBB) > 0) -> gb(x) . Blackboard(myBB - {x:1}) +
-		sum x: Elem. (count(x,myBB) > 0) -> ab(x) . Blackboard(myBB) +
-		sum x: Elem. (count(x,myBB) == 0) -> nab(x) . Blackboard(myBB);
-
-	ProducerAgent(reqId: MyInteger, maxReqId: MyInteger) =
-		tell(request(producer,cb,reqId)) . (get(response(cb,producer,reqId)) . tell(success(reqId)) + get(responseFailed(cb,producer,reqId)) . tell(failure(reqId))) . 
-		(! (toInt(reqId) == toInt(maxReqId))) ->
-		 	(ProducerAgent(successor(reqId),maxReqId));
-
-
-init
-	allow({Told, Got, Asked, Nasked},
-		comm({
-			tb|tell -> Told,
-			gb|get  -> Got,
-			ab|ask  -> Asked,
-			nab|nask -> Nasked
-		},
-		Blackboard({:}) 
-		|| %... Enter  your agents
-		)
-	);
-```

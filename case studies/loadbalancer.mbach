@@ -2,7 +2,7 @@ set Service = {pzero, loadBalancer, czero, cone}. MyInteger = {zero, one, two}. 
 
 map toInt: MyInteger -> Int. successor: MyInteger->MyInteger. mod2: MyInteger->MyInteger.
 eqn toInt(zero) = 0. toInt(one) = 1. toInt(two) = 2.
-    successor(zero) = one. successor(one) = two.
+    successor(zero) = one. successor(one) = two. successor(two) = zero.
     mod2(zero) = zero. mod2(one) = one. mod2(two) = zero.
 
 proc

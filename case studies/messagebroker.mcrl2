@@ -1,0 +1,105 @@
+% mCRL2 generated from Bach !
+sort
+	Service = struct producer | broker | consumer;
+	MyInteger = struct zero | one | two | three | four;
+	%Int
+	Payload = struct ok | ko;
+	Elem = struct
+		Queue(Payload,Service,Service,MyInteger,predecessor(MyInteger)) |
+		ack(Service,Service,MyInteger) |
+		request(Payload,Service,Service,MyInteger) |
+		failure(MyInteger) |
+		success(MyInteger) |
+		Queue(Payload,Service,Service,MyInteger,MyInteger) |
+		nack(Service,Service,MyInteger) |
+		pull_request(Service,Service);
+
+	BB = Bag(Elem);
+
+map
+	toInt: MyInteger -> Int;
+	successor: MyInteger -> MyInteger;
+	predecessor: MyInteger -> MyInteger;
+
+eqn
+	toInt(zero) = 0;
+	toInt(one) = 1;
+	toInt(two) = 2;
+	toInt(three) = 3;
+	toInt(four) = 4;
+	successor(zero) = one;
+	successor(one) = two;
+	successor(two) = three;
+	successor(three) = four;
+	predecessor(four) = three;
+	predecessor(three) = two;
+	predecessor(two) = one;
+	predecessor(one) = zero;
+
+act
+	tell, get, ask, nask: Elem;
+	tb, gb, ab, nab: Elem;
+	Told, Got, Asked, Nasked: Elem;
+
+proc
+	Blackboard(myBB: BB) =
+		sum x: Elem. tb(x) . Blackboard(myBB + {x:1}) +
+		sum x: Elem. (count(x,myBB) > 0) -> gb(x) . Blackboard(myBB - {x:1}) +
+		sum x: Elem. (count(x,myBB) > 0) -> ab(x) . Blackboard(myBB) +
+		sum x: Elem. (count(x,myBB) == 0) -> nab(x) . Blackboard(myBB);
+
+	ProducerAgent(reqId: MyInteger, maxReqId: MyInteger) =
+		sum payload:Payload.
+			tell(request(payload,producer,broker,reqId)) . 
+		(! (toInt(reqId) == toInt(maxReqId))) ->
+		 	(ProducerAgent(successor(reqId),maxReqId));
+
+	MessageBrokerAgent(head: MyInteger, tail: MyInteger, retryAttempt: MyInteger, maxretry: MyInteger) =
+		sum payload:Payload, reqId:MyInteger.
+			(
+		(toInt(head) == toInt(tail)) ->
+		 	(get(request(payload,producer,broker,reqId)) . tell(failure(reqId)) . MessageBrokerAgent(head,tail,retryAttempt,maxretry))
+		 <>
+		 	(get(request(payload,producer,broker,reqId)) . tell(Queue(payload,broker,consumer,reqId,head)) . MessageBrokerAgent(successor(head),tail,maxretry,maxretry))
+		 + get(pull_request(consumer,broker)) . 
+		() ->
+		 	(tell(request(payload,broker,consumer,reqId)) . MessageBrokerAgent(head,tail,retryAttempt,maxretry))
+		 <>
+		 	((MessageBrokerAgent(head,tail,retryAttempt,maxretry) + (get(ack(consumer,broker,reqId)) . get(Queue(payload,broker,consumer,reqId,zero)) . RegressionQueue(zero,head) . MessageBrokerAgent(predecessor(head),tail,maxretry,maxretry) + (get(nack(consumer,broker,reqId)) + get(pull_request(consumer,broker))) . 
+		(toInt(retryAttempt) == toInt(zero)) ->
+		 	(get(Queue(payload,broker,consumer,reqId,zero)) . RegressionQueue(zero,head) . MessageBrokerAgent(predecessor(head),tail,maxretry,maxretry) . tell(failure(reqId)))
+		 <>
+		 	(ask(Queue(payload,broker,consumer,reqId,zero)) . tell(request(payload,broker,consumer,reqId)) . MessageBrokerAgent(head,tail,predecessor(retryAttempt),maxretry))
+		)))
+		);
+
+	RegressionQueue(counter: MyInteger, head: MyInteger) =
+		
+		(toInt(counter) < toInt(head)) ->
+		 	(sum payload:Payload, reqId:MyInteger.
+			get(Queue(payload,broker,consumer,reqId,counter)) . tell(Queue(payload,broker,consumer,reqId,predecessor(counter))) . RegressionQueue(successor(counter),head));
+
+	ConsumerAgent() =
+		tell(pull_request(consumer,broker)) . sum reqId:MyInteger.
+			(get(request(ok,broker,consumer,reqId)) . tell(ack(consumer,broker,reqId)) . tell(success(reqId)) . ConsumerAgent() + (get(request(ko,broker,consumer,reqId)) . tell(nack(consumer,broker,reqId)) . ConsumerAgent() + ConsumerAgent()));
+
+	DisturbanceNetworkAgent() =
+		sum payload:Payload, reqId:MyInteger.
+			(get(request(payload,producer,broker,reqId)) . (tell(request(ko,producer,broker,reqId)) . DisturbanceNetworkAgent() + DisturbanceNetworkAgent()) + get(request(payload,broker,consumer,reqId)) . (tell(request(ko,broker,consumer,reqId)) . DisturbanceNetworkAgent() + DisturbanceNetworkAgent()));
+
+	Init() =
+		(ProducerAgent(zero,two) || (MessageBrokerAgent(zero,two,two,two) || (ConsumerAgent() || DisturbanceNetworkAgent())));
+
+
+init
+	allow({Told, Got, Asked, Nasked},
+		comm({
+			tb|tell -> Told,
+			gb|get  -> Got,
+			ab|ask  -> Asked,
+			nab|nask -> Nasked
+		},
+		Blackboard({:}) 
+		|| %... Entre  your agents
+		)
+	);

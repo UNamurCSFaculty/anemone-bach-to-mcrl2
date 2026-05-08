@@ -121,9 +121,9 @@ object ProofTranslation {
    * and produces the mCRL2 artifacts needed for verification.
    *
    * Supported operators and their μ-calculus translations:
-   *   Reach φ          ->  <true*> BB_φ
-   *   Next  φ          ->  <true>  BB_φ
-   *   φ1 Until φ2      ->  mu X. (BB_φ2 || (BB_φ1 && <true> X))
+   *   Reach φ          ->  <true*> <BB_φ> true
+   *   Next  φ          ->  <true>  <BB_φ> true
+   *   φ1 Until φ2      ->  mu X. (<BB_φ2> true || (<BB_φ1> true && <true> X))
    *
    * @param input  raw user input string
    * @return       TranslationResult with all four generated artifacts,
@@ -145,7 +145,7 @@ object ProofTranslation {
           act      = s"$n1;\n$n2;",
           bbBranch = s"+ ($g1) -> $n1 . Blackboard(myBB)\n+ ($g2) -> $n2 . Blackboard(myBB)",
           allow    = s"$n1, $n2",
-          formula  = s"mu X. ($n2 || ($n1 && <true> X))"
+          formula  = s"mu X. (<$n2> true || (<$n1> true && <true> X))"
         )
 
       case reachPat(pred) =>
@@ -155,7 +155,7 @@ object ProofTranslation {
           act      = s"$name;",
           bbBranch = s"+ ($guard) -> $name . Blackboard(myBB)",
           allow    = name,
-          formula  = s"<true*> $name"
+          formula  = s"<true*> <$name> true"
         )
 
       case nextPat(pred) =>
@@ -165,7 +165,7 @@ object ProofTranslation {
           act      = s"$name;",
           bbBranch = s"+ ($guard) -> $name . Blackboard(myBB)",
           allow    = name,
-          formula  = s"<true> $name"
+          formula  = s"<true> <$name> true"
         )
 
       case _ =>

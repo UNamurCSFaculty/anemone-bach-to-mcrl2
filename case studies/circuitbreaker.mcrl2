@@ -55,7 +55,7 @@ proc
 		 	(
 		(state == open) ->
 		 	(sum reqId:MyInteger.
-			(get(request(producer,cb,reqId)) . tell(responseFailed(cb,producer,reqId)) . CircuitBreaker(open,zero,errorThreshold) + CircuitBreaker(halfopen,zero,errorThreshold)))
+			(get(request(producer,cb,reqId)) . tell(responseFailed(cb,producer,reqId)) . CircuitBreaker(open,zero,errorThreshold) +  tell(timeout(zero)) . CircuitBreaker(halfopen,zero,errorThreshold)))
 		 <>
 		 	(
 		(state == halfopen) ->
@@ -66,15 +66,15 @@ proc
 
 	WaitResponse(reqId: MyInteger, errorCount: MyInteger, errorThreshold: MyInteger) =
 		(get(response(consumer,cb,reqId)) . tell(response(cb,producer,reqId)) . CircuitBreaker(closed,zero,errorThreshold) + (tell(timeout(reqId)) . tell(responseFailed(cb,producer,reqId)) . 
-		(toInt(succ(errorCount)) >= toInt(errorThreshold)) ->
+		(toInt(successor(errorCount)) >= toInt(errorThreshold)) ->
 		 	(CircuitBreaker(open,zero,errorThreshold))
 		 <>
-		 	(CircuitBreaker(closed,succ(errorCount),errorThreshold))
+		 	(CircuitBreaker(closed,successor(errorCount),errorThreshold))
 		 + get(responseFailed(consumer,cb,reqId)) . tell(responseFailed(cb,producer,reqId)) . 
-		(toInt(succ(errorCount)) >= toInt(errorThreshold)) ->
+		(toInt(successor(errorCount)) >= toInt(errorThreshold)) ->
 		 	(CircuitBreaker(open,zero,errorThreshold))
 		 <>
-		 	(CircuitBreaker(closed,succ(errorCount),errorThreshold))
+		 	(CircuitBreaker(closed,successor(errorCount),errorThreshold))
 		));
 
 	WaitHalfOpen(reqId: MyInteger, errorThreshold: MyInteger) =

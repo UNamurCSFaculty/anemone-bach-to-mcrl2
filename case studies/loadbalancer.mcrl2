@@ -1,0 +1,76 @@
+% mCRL2 generated from Bach !
+sort
+	Service = struct pzero | loadBalancer | czero | cone;
+	MyInteger = struct zero | one | two;
+	%Int
+	Elem = struct
+		request(Service,Service,MyInteger) |
+		response(Service,Service,Service,MyInteger) |
+		success(Service,Service,MyInteger) |
+		request(Service,Service,Service,MyInteger);
+
+	BB = Bag(Elem);
+
+map
+	toInt: MyInteger -> Int;
+	successor: MyInteger -> MyInteger;
+	mod2: MyInteger -> MyInteger;
+
+eqn
+	toInt(zero) = 0;
+	toInt(one) = 1;
+	toInt(two) = 2;
+	successor(zero) = one;
+	successor(one) = two;
+	successor(two) = zero;
+ 	mod2(zero) = zero;
+	mod2(one) = one;
+	mod2(two) = zero;
+
+act
+	tell, get, ask, nask: Elem;
+	tb, gb, ab, nab: Elem;
+	Told, Got, Asked, Nasked: Elem;
+
+proc
+	Blackboard(myBB: BB) =
+		sum x: Elem. tb(x) . Blackboard(myBB + {x:1}) +
+		sum x: Elem. (count(x,myBB) > 0) -> gb(x) . Blackboard(myBB - {x:1}) +
+		sum x: Elem. (count(x,myBB) > 0) -> ab(x) . Blackboard(myBB) +
+		sum x: Elem. (count(x,myBB) == 0) -> nab(x) . Blackboard(myBB);
+
+	ProducerAgent(producerId: Service, reqId: MyInteger, maxReqId: MyInteger) =
+		tell(request(producerId,loadBalancer,reqId)) . sum consumerId:Service.
+			get(response(loadBalancer,producerId,consumerId,reqId)) . tell(success(consumerId,producerId,reqId)) . 
+		(! (toInt(reqId) == toInt(maxReqId))) ->
+		 	(ProducerAgent(producerId,successor(reqId),maxReqId));
+
+	LoadBalancer(roundRobinIndex: MyInteger) =
+		sum producerId:Service, consumerId:Service, reqId:MyInteger.
+			(get(request(producerId,loadBalancer,reqId)) . 
+		(mod2(roundRobinIndex) == zero) ->
+		 	(tell(request(loadBalancer,czero,producerId,reqId)) . LoadBalancer(successor(roundRobinIndex)))
+		 <>
+		 	(
+		(mod2(roundRobinIndex) == one) ->
+		 	(tell(request(loadBalancer,cone,producerId,reqId)) . LoadBalancer(successor(roundRobinIndex)))
+		)
+		 + get(response(consumerId,loadBalancer,producerId,reqId)) . tell(response(loadBalancer,producerId,consumerId,reqId)) . LoadBalancer(roundRobinIndex));
+
+	ConsumerAgent(consumerId: Service) =
+		sum producerId:Service, reqId:MyInteger.
+			get(request(loadBalancer,consumerId,producerId,reqId)) . tell(response(consumerId,loadBalancer,producerId,reqId)) . ConsumerAgent(consumerId);
+
+
+init
+	allow({Told, Got, Asked, Nasked},
+		comm({
+			tb|tell -> Told,
+			gb|get  -> Got,
+			ab|ask  -> Asked,
+			nab|nask -> Nasked
+		},
+		Blackboard({:}) 
+		|| %... Enter  your agents
+		)
+	);
