@@ -172,6 +172,48 @@ Elem = struct
 
 **Fix:** Replace `predecessor(MyInteger)` (or any similar expression) with the correct return sort `MyInteger` directly in the `Elem` definition. Each tuple shape should appear only once, with plain sort names as field types.
 
+### Condition `ask(t)` / `nask(t)` translated as `()`
+
+A conditional agent whose condition is a blackboard primitive, such as `ask(t)` or `nask(t)`, is translated with an empty condition, for example:
+
+```
+() ->
+    (tell(y))
+<>
+    (tell(z))
+```
+
+**Cause:** mCRL2 is strict about conditions: the condition of `c -> p <> q` must be a boolean expression over data. Anemone can check the presence of a tuple on the blackboard directly in a condition, but in the mCRL2 translation the blackboard is a separate process (`Blackboard`) that agents interact with only through actions. A primitive used as a condition therefore cannot be turned into a boolean expression, and the translator leaves the condition empty, which mCRL2 rejects.
+
+**Fix:** Express the test with the `ask` and `nask` primitives themselves rather than as a condition. For example, replace
+
+```
+ask(t) -> tell(y) <> tell(z)
+```
+
+with the choice
+
+```
+(ask(t) ; tell(y)) + (nask(t) ; tell(z))
+```
+
+which the translator turns into `(ask(t) . tell(y) + nask(t) . tell(z))`. The `ask` and `nask` actions then synchronise with the `ab` and `nab` actions of the `Blackboard` process.
+
+**Warning : the semantics change.** In the original conditional, the test and the chosen branch are one step: evaluating the condition is not a separate action. In the rewritten choice, the test becomes an action of its own (`Asked` or `Nasked`) followed by the branch, so what was one action is now two. This can be a problem:
+
+- other agents may act between the test and the branch, so `t` may have been removed (or added) by the time `tell(y)` or `tell(z)` runs;
+- traces and counterexamples contain extra `Asked` / `Nasked` actions;
+- properties that depend on the exact sequence of actions (for example with `[a]`, `<a>` or counting steps) may give different results than on the original program.
+
+
+### Parameter named after a predefined mCRL2 function (`head`, `tail`)
+
+The generated code is rejected by mCRL2 although the Bach program runs correctly in Anemone, with an error pointing to a procedure whose parameter is called, for example, `head` or `tail`.
+
+**Cause:** mCRL2 predefines functions on its built-in data types, such as `head`, `tail`, `rhead`, `rtail` on lists, `count` on bags, or `min`, `max`, `succ`, `pred`, `abs`, `div`, `mod` on numbers. The translator copies Bach parameter names as they are, so a parameter with one of these names clashes with the predefined function.
+
+**Fix:** Rename the parameter in the Bach program (for example `head` → `hd`, `tail` → `tl`) and translate again.
+
 ---
 
 ## Tool Interface
