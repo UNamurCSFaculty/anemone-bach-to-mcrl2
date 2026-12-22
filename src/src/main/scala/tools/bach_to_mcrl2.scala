@@ -174,7 +174,8 @@ object BachToMCRL2 {
     case AB_AST_GEN_CHOICE_Agent(vars, body) =>
       translateGenChoice(vars, body)
     case AB_AST_Proc_Call(pn,args) =>
-      s"$pn(${args.map(_.ab_toString).mkString(",")})"
+      if (args.isEmpty) pn
+      else s"$pn(${args.map(_.ab_toString).mkString(",")})"
     case _ =>
       "% case not handled in translator"
   }
@@ -288,7 +289,8 @@ object BachToMCRL2 {
     val otherProcs = procs.collect {
       case AB_Proc_Def(name, args, body) =>
         val argsDecl = args.map { case (n,t) => s"$n: $t" }.mkString(", ")
-        s"\t$name($argsDecl) =\n" + indent2(translateAgent(body)) + ";\n\n"
+        val header = if (args.isEmpty) name else s"$name($argsDecl)"
+        s"\t$header =\n" + indent2(translateAgent(body)) + ";\n\n"
     }.mkString("")
 
     val procsTranslated = Seq(blackboardProc, otherProcs).filter(_.nonEmpty).mkString("\n\n")

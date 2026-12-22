@@ -39,4 +39,20 @@ class BachTomCRL2Test extends AnyFlatSpec with Matchers {
     val out = translate(naskProgram)
     out should include ("nab|nask -> Nasked")
   }
+
+  // mCRL2 rejects "P()" : a parameterless process is declared and called as "P".
+  "A parameterless procedure" should "be declared and called without parentheses" in {
+    val out = translate(
+      """set Item = {a}.
+        |
+        |proc
+        |    Loop = tell(t); Loop.
+        |
+        |    Init = Loop.
+        |""".stripMargin)
+    out should include ("\tLoop =\n")
+    out should include ("tell(t) . Loop;")
+    out should include ("\tInit =\n\t\tLoop;")
+    out should not include ("()")
+  }
 }
