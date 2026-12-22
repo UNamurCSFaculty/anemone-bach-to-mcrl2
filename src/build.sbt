@@ -2,8 +2,11 @@ lazy val commonSettings = Seq(
   name := "Anemone",
   organization := "org.coordinam",
   version := "1.0",
-  scalaVersion := "2.12.8"
+  scalaVersion := "2.12.8",
+  scalacOptions ++= Seq("-encoding", "UTF-8")
 )
+
+scalacOptions ++= Seq("-encoding", "UTF-8")
 
 libraryDependencies ++= Seq(
   // Parser combinators
@@ -76,3 +79,8 @@ mainClass in (Compile, run) := Some("ab_window_agents.InteractiveBlackboard")
 
 // set the main class for packaging the main jar
 mainClass in (Compile, packageBin) := Some("ab_window_agents.InteractiveBlackboard")
+
+// `sbt assembly` skips running the test suite first (by default it wouldn't package
+// the jar at all if any test fails). To re-enable tests as part of assembly, comment
+// out (or delete) the line below 
+assembly / test := {}

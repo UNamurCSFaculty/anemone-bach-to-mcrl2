@@ -58,7 +58,7 @@ class InteractiveModelCheckerAgent(ag_id:Int,mybb: ABBlackboard, mySetScenes: AB
    var myABsimulCheck = new ABSimulCheckLTS(mybb,mySetScenes)
    var myFormulaTranslator = new PrettyPrinterFormula
    var depthMChecker = 15 // 100
-   var mc_b = false
+   var mc_verdict: MCVerdict = Refuted
    var mc_path = List[List[Int]]()
    var mc_lprim = List[AB_AG]()
  
@@ -92,16 +92,28 @@ class InteractiveModelCheckerAgent(ag_id:Int,mybb: ABBlackboard, mySetScenes: AB
       
    }
 
-   def model_check_formula:Boolean = {
+   def parse_depth {
+      try {
+         depthMChecker = theAgent.theDepthField.text.trim.toInt
+      } catch {
+         case e: Exception => {
+            theAgent.theMCStatusTitle.text = "/!\\ Depth must be a whole number /!\\ "
+         }
+      }
+   }
+
+   def model_check_formula:MCVerdict = {
+      parse_depth
       myABsimulCheck.check_lts(depthMChecker,agent_parsed,formula_parsed) match {
-         case (b,path,lprim) => { mc_b = b; mc_path = path; mc_lprim = lprim }
+         case (v,path,lprim) => { mc_verdict = v; mc_path = path; mc_lprim = lprim }
       }
-      if (mc_b) {
-         theAgent.theMCStatusTitle.text = "Formula established"
-      } else {
-         theAgent.theMCStatusTitle.text = "Formula not established"
+      mc_verdict match {
+         case Proven  => theAgent.theMCStatusTitle.text = "Formula established (proven true)"
+         case Refuted => theAgent.theMCStatusTitle.text = "Formula refuted (proven false)"
+         case Unknown => theAgent.theMCStatusTitle.text =
+                            "Inconclusive at depth " + depthMChecker + " (increase the depth for a definitive answer)"
       }
-      mc_b
+      mc_verdict
    }
 
 
@@ -301,39 +313,57 @@ class InteractiveModelCheckerAgent(ag_id:Int,mybb: ABBlackboard, mySetScenes: AB
        c.gridy = 10
        layout(theStrut_ix) = c
 
-       c.gridwidth = 2	  
-       val theModelCheckButton = new Button { 
-          text = "Model Check" }
+       c.gridwidth = 1
+       c.fill = Fill.None
+       val theDepthTitle = new Label { text = "Depth" }
        c.gridx = 1
        c.gridy = 10
-       layout(theModelCheckButton) = c 
+       layout(theDepthTitle) = c
+
+       c.fill = Fill.Horizontal
+       val theDepthField = new TextField(depthMChecker.toString, 5)
+       c.gridx = 2
+       c.gridy = 10
+       layout(theDepthField) = c
+
+       val theStrut_ixi = new Label { text = " " }
+       c.gridx = 0
+       c.gridy = 11
+       layout(theStrut_ixi) = c
+
+       c.gridwidth = 2
+       val theModelCheckButton = new Button {
+          text = "Model Check" }
+       c.gridx = 1
+       c.gridy = 11
+       layout(theModelCheckButton) = c
 
        c.gridwidth = 1
        val theStrut_ixx = new Label { text = " " }
        c.gridx = 0
-       c.gridy = 11
+       c.gridy = 12
        layout(theStrut_ixx) = c
 
 
-       c.gridwidth = 2	  
+       c.gridwidth = 2
        val theMCStatusTitle = new Label { text = "Status of the model checking" }
        c.fill = Fill.None
        c.gridx = 1
-       c.gridy = 11
+       c.gridy = 12
        layout(theMCStatusTitle) = c
 
        c.gridwidth = 1
        val theStrut_x = new Label { text = " " }
        c.gridx = 0
-       c.gridy = 12
+       c.gridy = 13
        layout(theStrut_x) = c
 
        c.gridwidth = 2
-       val theSimulateTraceButton = new Button { 
+       val theSimulateTraceButton = new Button {
           text = "Simulate trace" }
        c.gridx = 1
-       c.gridy = 12
-       layout(theSimulateTraceButton) = c 
+       c.gridy = 13
+       layout(theSimulateTraceButton) = c
 
     }
 

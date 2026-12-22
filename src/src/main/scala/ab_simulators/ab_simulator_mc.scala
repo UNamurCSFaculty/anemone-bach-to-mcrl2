@@ -37,10 +37,22 @@ import scala.collection.mutable.Map
 import scala.collection.mutable.Set
 import java.util.Calendar
 
+// Result of a bounded model-checking attempt: Proven/Refuted are exhaustive answers ;
+// Unknown means the depth budget ran out before the search could conclude either way
+// (some branches were left unexplored, so a negative answer would not be sound).
+sealed abstract class MCVerdict
+case object Proven  extends MCVerdict
+case object Refuted extends MCVerdict
+case object Unknown extends MCVerdict
+
 class search_node
 case class empty_node() extends search_node
-case class bfs_node(i : Int, ag: AB_AG, store: scala.collection.immutable.Map[AB_SI_ELM,Int], sf: AB_STORE_FORMULA,
-                    prev: search_node, lprim: List[AB_AG]) extends search_node
+case class bfs_node( depth : Int = 5000, 
+                     ag: AB_AG, 
+                     store: scala.collection.immutable.Map[AB_SI_ELM,Int], 
+                     sf: AB_STORE_FORMULA,
+                     prev: search_node, lprim: List[AB_AG]
+                  ) extends search_node
 
 class test_search_node
 case class test_bfs_node(ag: AB_AG, store: scala.collection.immutable.Map[AB_SI_ELM,Int], sf: AB_STORE_FORMULA)
@@ -62,7 +74,7 @@ class ABSimulCheckLTS(var bb: ABBlackboard, var mySetScenes: ABSetOfScenes) {
    var c_store: scala.collection.immutable.Map[AB_SI_ELM,Int] = scala.collection.immutable.Map.empty ++ bb.storeContents
    var c_init_store: scala.collection.immutable.Map[AB_SI_ELM,Int] = scala.collection.immutable.Map.empty ++ bb.storeContents
 
-   val mc_depth = 5000
+
    
    def stinfo_simplify(s:AB_SI_ELM) = {
        val eqns = bb.listEqns
@@ -302,8 +314,8 @@ class ABSimulCheckLTS(var bb: ABBlackboard, var mySetScenes: ABSetOfScenes) {
    
    
 
-   def check_lts(i: Int, ag: AB_AG, ltl_form: AB_TEMP_FORMULA):
-                                           (Boolean,List[List[Int]],LPRIM) = {
+   def check_lts(depth: Int, ag: AB_AG, ltl_form: AB_TEMP_FORMULA):
+                                           (MCVerdict,List[List[Int]],LPRIM) = {
 
       dfs_current_goals_bbs_ltls = List[(AB_AG,scala.collection.immutable.Map[AB_SI_ELM,Int],AB_TEMP_FORMULA)]()
       c_init_store = scala.collection.immutable.Map.empty ++ bb.storeContents
@@ -322,7 +334,7 @@ class ABSimulCheckLTS(var bb: ABBlackboard, var mySetScenes: ABSetOfScenes) {
       print("ag = "); println(ag.ab_toString)
       print("ltl_form = "); println(ltl_form.ab_toString)
 
-      val mc_res = real_check_lts(i,ag,ltl_form)
+      val mc_res = real_check_lts(depth,ag,ltl_form)
       val mc_end_time = System.currentTimeMillis()
 
       val mc_time_taken = mc_end_time - mc_start_time
@@ -348,67 +360,73 @@ class ABSimulCheckLTS(var bb: ABBlackboard, var mySetScenes: ABSetOfScenes) {
 
 
 
-   def real_check_lts(i: Int, ag: AB_AG, ltl_form: AB_TEMP_FORMULA):
-                                           (Boolean,List[List[Int]],LPRIM) = {
+   def real_check_lts(depth: Int, ag: AB_AG, ltl_form: AB_TEMP_FORMULA):
+                                           (MCVerdict,List[List[Int]],LPRIM) = {
 
       ltl_form match {
 
            case AB_LTL_STORE(f) => {
-               if ( eval_ltl_store(f) ) { ( true, List[List[Int]](), List[AB_AST_Primitive]() )
-	       } else { ( false, List[List[Int]](), List[AB_AST_Primitive]() )
+               if ( eval_ltl_store(f) ) { ( Proven, List[List[Int]](), List[AB_AST_Primitive]() )
+	       } else { ( Refuted, List[List[Int]](), List[AB_AST_Primitive]() )
 	       }
            }
 
            case AB_LTL_NEXT(f) => {
 	       val l_first_steps = lag_first_steps(ag)
 	       var found = false
-	       var clprim = List[AB_AST_Primitive]()
-	       var result = (false,List[List[Int]](),List[AB_AG]())
-	       var b = false
-	       var lli = List[List[Int]]()
-	       var lprim = List[AB_AST_Primitive]()
+	       var any_unknown = false
+	       var result: (MCVerdict,List[List[Int]],LPRIM) = ( Refuted, List[List[Int]](), List[AB_AG]() )
 
                c_store = scala.collection.immutable.Map.empty ++ bb.storeContents
                dfs_current_goals_bbs_ltls = (ag,c_store,ltl_form) :: dfs_current_goals_bbs_ltls
-	       
-               if (i == 0) {
-	          result = ( false, List[List[Int]](), List[AB_AG]() )
+
+               if (l_first_steps.isEmpty) {
+                  result = ( Refuted, List[List[Int]](), List[AB_AG]() )
+	       } else if (depth == 0) {
+	          // Successors exist but the budget can't reach them: we cannot tell.
+	          result = ( Unknown, List[List[Int]](), List[AB_AG]() )
 	       } else {
-                  result = ( false, List[List[Int]](), List[AB_AG]() )
                   for ( (lprim,cont,path_in_ag) <- l_first_steps ) {
                       if (!found) {
                           do_lprim(lprim)
 			  c_gbf = (cont,scala.collection.immutable.Map.empty ++ bb.storeContents,f)
 			  if (! c_gbf_included(c_gbf,dfs_current_goals_bbs_ltls)) {
-                              real_check_lts(i-1,cont,f) match {
-                                 case (b,lli,lprim_rec) => {
-   			           if (b) {
+                              real_check_lts(depth-1,cont,f) match {
+                                 case (Proven,lli,lprim_rec) => {
                                      found = true
-			             result = ( true, path_in_ag ::lli, lprim ::: lprim_rec )
-                          } } } }
+			             result = ( Proven, path_in_ag ::lli, lprim ::: lprim_rec )
+                                 }
+                                 case (Unknown,_,_) => { any_unknown = true }
+                                 case (Refuted,_,_) => { }
+                              }
+                          }
 		          undo_lprim(lprim)
                       }
+                  }
+                  if (!found) {
+                      result = ( if (any_unknown) Unknown else Refuted, List[List[Int]](), List[AB_AST_Primitive]() )
                   }
 	       }
 
                dfs_current_goals_bbs_ltls = ab_remove_gbf(dfs_current_goals_bbs_ltls,
-	                                        (ag,scala.collection.immutable.Map.empty ++ bb.storeContents,ltl_form)) 
+	                                        (ag,scala.collection.immutable.Map.empty ++ bb.storeContents,ltl_form))
 	       result
-	       
+
            }
 
 
            case AB_LTL_UNTIL(fi,fii) => {
-               val (b_ii,lli_ii,lprim_ii) = real_check_lts(i,ag,fii)
-	       if (b_ii) {
-	         (b_ii,lli_ii,lprim_ii)
-	       } else {
-                 val (b_i,lli_i,lprim_i) = real_check_lts(i,ag,AB_LTL_STORE(fi))
-		 if (b_i) {
-                   real_check_lts(i,ag,AB_LTL_NEXT(AB_LTL_UNTIL(fi,fii)))
-                 } else {
-                   ( false, List[List[Int]](), List[AB_AST_Primitive]() )	   
-                 }
+               val (v_ii,lli_ii,lprim_ii) = real_check_lts(depth,ag,fii)
+	       v_ii match {
+	          case Proven  => (v_ii,lli_ii,lprim_ii)
+	          case Unknown => ( Unknown, List[List[Int]](), List[AB_AST_Primitive]() )
+	          case Refuted => {
+                     val (v_i,_,_) = real_check_lts(depth,ag,AB_LTL_STORE(fi))
+		     v_i match {
+		        case Proven => real_check_lts(depth,ag,AB_LTL_NEXT(AB_LTL_UNTIL(fi,fii)))
+                        case _      => ( Refuted, List[List[Int]](), List[AB_AST_Primitive]() )
+                     }
+                  }
 	       }
            }
 
@@ -416,7 +434,7 @@ class ABSimulCheckLTS(var bb: ABBlackboard, var mySetScenes: ABSetOfScenes) {
               c_store = scala.collection.immutable.Map.empty ++ bb.storeContents
               bfs_set_goals_bbs_sfs = Set[bfs_node]()
 	      bfs_test_set_goals_bbs_sfs = Set( test_bfs_node(ag,c_store, f) )
-              bfs_list_goals_bbs_sfs = List( bfs_node( mc_depth, ag, c_store, f, empty_node(), List[AB_AST_Primitive]() ))
+              bfs_list_goals_bbs_sfs = List( bfs_node( depth, ag, c_store, f, empty_node(), List[AB_AST_Primitive]() ))
 
               real_bfs_reach_check_lts()
            }
@@ -474,7 +492,7 @@ class ABSimulCheckLTS(var bb: ABBlackboard, var mySetScenes: ABSetOfScenes) {
     def pp_bfs_set_goals_bbs_sfs() {
        for (e <- bfs_set_goals_bbs_sfs) {
          e match {
-	   case bfs_node(i, ag, store, sf: AB_STORE_FORMULA, prev, lprim) => {
+	   case bfs_node(_, ag, store, sf: AB_STORE_FORMULA, prev, lprim) => {
              print("  "); print(ag.ab_toString)
 	     print(" <> "); println(sf.ab_toString)
            }
@@ -485,21 +503,22 @@ class ABSimulCheckLTS(var bb: ABBlackboard, var mySetScenes: ABSetOfScenes) {
      def pp_bfs_list_goals_bbs_sfs() {
        for (e <- bfs_list_goals_bbs_sfs) {
          e match {
-	   case bfs_node(i, ag, store, sf: AB_STORE_FORMULA, prev, lprim) => {
+	   case bfs_node(_, ag, store, sf: AB_STORE_FORMULA, prev, lprim) => {
              print("  "); print(ag.ab_toString)
 	     print(" <> "); println(sf.ab_toString)
            }
        }
      } }
 
-     def real_bfs_reach_check_lts(): (Boolean,List[List[Int]],LPRIM) = {
+     def real_bfs_reach_check_lts(): (MCVerdict,List[List[Int]],LPRIM) = {
 
           var found_sol = false
-          var found_error = false	  
+          var found_error = false
+          var depth_exhausted = false
           var first_ag = AB_AST_Empty_Agent()
 	  var first_bb = scala.collection.immutable.Map[AB_SI_ELM,Int]()
 	  var first_sf = STORE_TRUE_FORMULA()
-          var rc_ans =   ( false, List[List[Int]](), List[AB_AG]() )
+          var rc_ans: (MCVerdict,List[List[Int]],LPRIM) = ( Refuted, List[List[Int]](), List[AB_AG]() )
 
           var c_snode = bfs_node( 0, AB_AST_Empty_Agent(),
                                   scala.collection.immutable.Map[AB_SI_ELM,Int](),
@@ -520,44 +539,54 @@ class ABSimulCheckLTS(var bb: ABBlackboard, var mySetScenes: ABSetOfScenes) {
 
           var jmjtxt_ii = " "
 
-          var i = 0
+          var nb_iterations = 0
 
           var instantBeginning = Instant.now()
 	  var secondsSinceEpochBeginning = instantBeginning.getEpochSecond()
-          
+
           while ( (! found_sol) && (! found_error) && (! (bfs_list_goals_bbs_sfs).isEmpty) ) {
 
-              i = i+1
+              nb_iterations = nb_iterations+1
               print(". ")
-	      if (i % 1000 == 0) { println(" "); println(i); println(" ") }
+	      if (nb_iterations % 1000 == 0) { println(" "); println(nb_iterations); println(" ") }
 	  
               bfs_test_set_goals_bbs_sfs = bfs_test_set_goals_bbs_sfs +
 	                                   test_bfs_node((bfs_list_goals_bbs_sfs.head).ag,(bfs_list_goals_bbs_sfs.head).store,(bfs_list_goals_bbs_sfs.head).sf)
 
               bfs_list_goals_bbs_sfs.head match {
-                 case bfs_node(first_i,first_ag,first_bb,first_sf,_,_) => {
+                 case bfs_node(first_depth,first_ag,first_bb,first_sf,_,_) => {
 		    // print("  Agent treated: "); println(first_ag.ab_toString)
 	            bb.set_store(first_bb)
                     if ( eval_ltl_store(first_sf) ) {
 		         found_sol = true
 			 t_snode = bfs_list_goals_bbs_sfs.head
-                    } else { if (first_i > 0) {
-                         for ( (lprim,cont,path_in_ag) <- lag_first_steps(first_ag) ) {
-                            do_lprim(lprim)
-                            c_snode = bfs_node(first_i-1,cont,scala.collection.immutable.Map.empty ++ bb.storeContents,first_sf,
-			                       bfs_list_goals_bbs_sfs.head,lprim)
-		            test_c_snode = test_bfs_node(c_snode.ag, c_snode.store, c_snode.sf)
-			    // if (! c_node_included_in_set(test_c_snode,bfs_test_set_goals_bbs_sfs)) {
-			    // modifier pour ext_ICE_23 comme suit :
-			    if ( (! c_node_included_in_set(test_c_snode,bfs_test_set_goals_bbs_sfs))
-			         &&
-                                 (! c_node_included_in_list(c_snode,bfs_list_goals_bbs_sfs) ) ) {
-			              bfs_list_goals_bbs_sfs = bfs_list_goals_bbs_sfs ::: List(c_snode)
-    			              // bfs_test_set_goals_bbs_sfs = bfs_test_set_goals_bbs_sfs + test_c_snode
-		            }
-		            undo_lprim(lprim)
+                    } else {
+                         val l_next_steps = lag_first_steps(first_ag)
+                         if (first_depth > 0) {
+                             for ( (lprim,cont,path_in_ag) <- l_next_steps ) {
+                                do_lprim(lprim)
+                                c_snode = bfs_node(first_depth-1,cont,scala.collection.immutable.Map.empty ++ bb.storeContents,first_sf,
+			                           bfs_list_goals_bbs_sfs.head,lprim)
+		                test_c_snode = test_bfs_node(c_snode.ag, c_snode.store, c_snode.sf)
+			        // if (! c_node_included_in_set(test_c_snode,bfs_test_set_goals_bbs_sfs)) {
+			        // modifier pour ext_ICE_23 comme suit :
+			        if ( (! c_node_included_in_set(test_c_snode,bfs_test_set_goals_bbs_sfs))
+			             &&
+                                     (! c_node_included_in_list(c_snode,bfs_list_goals_bbs_sfs) ) ) {
+			                  bfs_list_goals_bbs_sfs = bfs_list_goals_bbs_sfs ::: List(c_snode)
+    			                  // bfs_test_set_goals_bbs_sfs = bfs_test_set_goals_bbs_sfs + test_c_snode
+		                }
+		                undo_lprim(lprim)
+                             }
+                         } else if (l_next_steps.nonEmpty) {
+                             // Budget exhausted here, but there were still unexplored successors:
+                             // a negative overall answer would not be sound, only "unknown".
+                             depth_exhausted = true
                          }
-                         bfs_list_goals_bbs_sfs = bfs_list_goals_bbs_sfs.tail }
+                         // Always drop the head once processed: whether or not it was expanded,
+                         // it must not be re-examined (an unexpanded, unexhausted-budget dead end
+                         // left in place here caused an infinite loop, see depth = 0 tests).
+                         bfs_list_goals_bbs_sfs = bfs_list_goals_bbs_sfs.tail
                     }
                   }
                   case _ => {
@@ -575,10 +604,10 @@ class ABSimulCheckLTS(var bb: ABBlackboard, var mySetScenes: ABSetOfScenes) {
 		   case _ => { }
 		}
               }
-              rc_ans = ( true, List[List[Int]](), tl_prim )
+              rc_ans = ( Proven, List[List[Int]](), tl_prim )
 
           } else {
-              rc_ans = ( false, List[List[Int]](), List[AB_AST_Primitive]() )		     
+              rc_ans = ( if (depth_exhausted) Unknown else Refuted, List[List[Int]](), List[AB_AST_Primitive]() )
           }
 	  }
 
