@@ -435,7 +435,7 @@ class ABSimulExec(var current_agent: AB_AG, var bb: ABBlackboard, var mySetScene
                      if (b_exec) {
 		       a match {
                           case AB_AST_Primitive(pp, pp_type) => {
-                             if (exec_primitive(pprim, pprim_type)) {
+                             if (exec_primitive(pp, pp_type)) {
 			       i = i+1
 			     } else {
 			       b_exec = false
