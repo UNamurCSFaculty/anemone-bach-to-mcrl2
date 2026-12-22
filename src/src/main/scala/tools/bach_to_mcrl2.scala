@@ -183,6 +183,7 @@ object BachToMCRL2 {
     case AB_Tell(s)  => s"tell(${s.ab_toString})"
     case AB_Ask(s)   => s"ask(${s.ab_toString})"
     case AB_Get(s)   => s"get(${s.ab_toString})"
+    case AB_Nask(s)  => s"nask(${s.ab_toString})"
     case AB_MTell(l) => l.map(x => s"tell(${x.ab_toString})").mkString(" + ")
     case _           => "% primitive not handled"
   }
